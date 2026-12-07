@@ -295,4 +295,16 @@ internal sealed partial class BindingEditor : Form
             return argument;
         }
     }
+
+    private void BindingEditor_Load(object sender, EventArgs e)
+    {
+
+    }
+
+    private void applyButton_Click(object sender, EventArgs e)
+    {
+        Apply();
+        ThreadHelper.ThrowIfNotOnUIThread();
+        Save();
+    }
 }
