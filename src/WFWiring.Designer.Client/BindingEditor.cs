@@ -221,18 +221,18 @@ internal sealed partial class BindingEditor : Form
     private sealed class ArgumentEditor
     {
         private readonly ComboBox options = Picker();
-        private readonly TextBox literal = new TextBox { Dock = DockStyle.Top };
+        private readonly TextBox literal = new() { Dock = DockStyle.Top };
 
         public ArgumentEditor(XElement[] eventArguments, Choice<XElement>[] components,
             int index, bool optional, SavedArgument saved)
         {
             Kind = Picker();
-            Value = new Panel { Dock = DockStyle.Top, Height = options.PreferredHeight };
+            Value = new Panel { Dock = DockStyle.Top, Height = options.PreferredHeight + 2 };
             Value.Controls.Add(options);
             Value.Controls.Add(literal);
             if (eventArguments.Length > 0)
                 Kind.Items.Add("Event argument");
-            Kind.Items.AddRange(new[] { "Component", "Text", "Integer", "True", "False", "Null", "Default" });
+            Kind.Items.AddRange(["Component", "Text", "Integer", "True", "False", "Null", "Default"]);
             if (optional)
                 Kind.Items.Add("Omit");
 
@@ -244,8 +244,8 @@ internal sealed partial class BindingEditor : Form
                 literal.Visible = kind == "Text" || kind == "Integer";
                 if (kind == "Event argument")
                 {
-                    options.Items.AddRange(eventArguments.Select((argument, position) =>
-                        new Choice<string>((string)argument.Attribute("name") + " (" + (string)argument.Attribute("type") + ")", "", position.ToString())).ToArray());
+                    options.Items.AddRange([.. eventArguments.Select((argument, position) =>
+                        new Choice<string>((string)argument.Attribute("name") + " (" + (string)argument.Attribute("type") + ")", "", position.ToString()))]);
                     options.SelectedIndex = Math.Min(index, options.Items.Count - 1);
                 }
                 else if (kind == "Component")
@@ -270,16 +270,13 @@ internal sealed partial class BindingEditor : Form
         public SavedArgument Read()
         {
             var kind = (string)Kind.SelectedItem;
-            string value;
-            switch (kind)
+            string value = kind switch
             {
-                case "Event argument": value = (options.SelectedItem as Choice<string>)?.Key; break;
-                case "Component": value = (options.SelectedItem as Choice<XElement>)?.Key; break;
-                case "Text":
-                case "Integer": value = literal.Text; break;
-                default: value = ""; break;
-            }
-
+                "Event argument" => (options.SelectedItem as Choice<string>)?.Key,
+                "Component" => (options.SelectedItem as Choice<XElement>)?.Key,
+                "Text" or "Integer" => literal.Text,
+                _ => "",
+            };
             if (kind == null || value == null)
                 throw new InvalidOperationException("Select a value for each method parameter.");
 
@@ -295,7 +292,7 @@ internal sealed partial class BindingEditor : Form
 
     }
 
-    private void applyButton_Click(object sender, EventArgs e)
+    private void ApplyButton_Click(object sender, EventArgs e)
     {
         Apply();
         ThreadHelper.ThrowIfNotOnUIThread();
