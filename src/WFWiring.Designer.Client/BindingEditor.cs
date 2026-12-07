@@ -221,6 +221,13 @@ internal sealed partial class BindingEditor : Form
     private sealed class ArgumentEditor
     {
         private readonly ComboBox options = Picker();
+        private readonly ComboBox propertyObject = Picker();
+        private readonly ComboBox property = Picker();
+        private readonly TableLayoutPanel propertyFields = new()
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
+            ColumnCount = 1, RowCount = 2, Margin = Padding.Empty
+        };
         private readonly TextBox literal = new() { Dock = DockStyle.Top };
 
         public ArgumentEditor(XElement[] eventArguments, Choice<XElement>[] components,
@@ -230,9 +237,29 @@ internal sealed partial class BindingEditor : Form
             Value = new Panel { Dock = DockStyle.Top, Height = options.PreferredHeight + 2 };
             Value.Controls.Add(options);
             Value.Controls.Add(literal);
+            propertyFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            propertyFields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            propertyFields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            propertyFields.Controls.Add(propertyObject, 0, 0);
+            propertyFields.Controls.Add(property, 0, 1);
+            propertyObject.AccessibleName = "Property object";
+            property.AccessibleName = "Property name";
+            propertyObject.Items.AddRange([.. components.Where(component => component.Value.Elements("property").Any())]);
+            propertyObject.SelectedIndexChanged += (_, _) =>
+            {
+                property.Items.Clear();
+                if (propertyObject.SelectedItem is Choice<XElement> selected)
+                {
+                    property.Items.AddRange([.. selected.Value.Elements("property")
+                        .Select(item => (string)item.Attribute("name"))]);
+                }
+            };
+            Value.Controls.Add(propertyFields);
             if (eventArguments.Length > 0)
                 Kind.Items.Add("Event argument");
             Kind.Items.AddRange(["Component", "Text", "Integer", "True", "False", "Null", "Default"]);
+            if (propertyObject.Items.Count > 0 || saved?.Kind == SavedArgument.ComponentPropertyKind)
+                Kind.Items.Add(SavedArgument.ComponentPropertyKind);
             if (optional)
                 Kind.Items.Add("Omit");
 
@@ -242,6 +269,11 @@ internal sealed partial class BindingEditor : Form
                 var kind = (string)Kind.SelectedItem;
                 options.Visible = kind == "Event argument" || kind == "Component";
                 literal.Visible = kind == "Text" || kind == "Integer";
+                var useProperty = kind == SavedArgument.ComponentPropertyKind;
+                propertyFields.Visible = useProperty;
+                Value.Height = useProperty
+                    ? propertyObject.PreferredHeight + propertyObject.Margin.Vertical + property.PreferredHeight + property.Margin.Vertical
+                    : options.PreferredHeight + 2;
                 if (kind == "Event argument")
                 {
                     options.Items.AddRange([.. eventArguments.Select((argument, position) =>
@@ -260,6 +292,11 @@ internal sealed partial class BindingEditor : Form
                 Select<string>(options, saved.Value);
             else if (saved?.Kind == "Component")
                 Select<XElement>(options, saved.Value);
+            else if (saved?.Kind == SavedArgument.ComponentPropertyKind)
+            {
+                Select<XElement>(propertyObject, saved.Value);
+                property.SelectedItem = saved.Property;
+            }
             else if (saved != null)
                 literal.Text = saved.Value;
         }
@@ -274,13 +311,18 @@ internal sealed partial class BindingEditor : Form
             {
                 "Event argument" => (options.SelectedItem as Choice<string>)?.Key,
                 "Component" => (options.SelectedItem as Choice<XElement>)?.Key,
+                SavedArgument.ComponentPropertyKind => (propertyObject.SelectedItem as Choice<XElement>)?.Key,
                 "Text" or "Integer" => literal.Text,
                 _ => "",
             };
             if (kind == null || value == null)
                 throw new InvalidOperationException("Select a value for each method parameter.");
 
-            var argument = new SavedArgument(kind, value);
+            var propertyName = kind == SavedArgument.ComponentPropertyKind ? property.SelectedItem as string : null;
+            if (kind == SavedArgument.ComponentPropertyKind && propertyName == null)
+                throw new InvalidOperationException("Select a property for the method parameter.");
+
+            var argument = new SavedArgument(kind, value, propertyName);
             if (kind != "Omit")
                 _ = argument.Expression;
             return argument;

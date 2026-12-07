@@ -38,7 +38,13 @@ internal sealed class BindingCatalogHandler : RequestHandler<BindingCatalogReque
             .Where(descriptor => descriptor.IsBrowsable)
             .OrderBy(descriptor => descriptor.Name)
             .Select(DescribeEvent);
-        return new XElement("source", new XAttribute("name", name), events);
+        var properties = component.GetType().GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(property => property.GetMethod?.IsPublic == true && property.GetIndexParameters().Length == 0)
+            .Select(property => property.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(property => property, StringComparer.Ordinal)
+            .Select(property => new XElement("property", new XAttribute("name", property)));
+        return new XElement("source", new XAttribute("name", name), events, properties);
     }
 
     private static XElement DescribeEvent(EventDescriptor descriptor)

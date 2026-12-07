@@ -89,7 +89,7 @@ internal sealed class BindingFiles
             (string)binding.Attribute("delegate"), (int)binding.Attribute("arity"),
             (bool?)binding.Attribute("static") ?? false,
             binding.Elements("argument").Select(argument =>
-                new SavedArgument((string)argument.Attribute("kind"), argument.Value)).ToArray())).ToList();
+                new SavedArgument((string)argument.Attribute("kind"), argument.Value, (string)argument.Attribute("property"))).ToArray())).ToList();
     }
 
     public void Save(IReadOnlyList<SavedBinding> bindings)
@@ -128,7 +128,8 @@ internal sealed class BindingFiles
             new XAttribute("delegate", binding.DelegateType), new XAttribute("arity", binding.Arity),
             new XAttribute("static", binding.IsStatic),
             binding.Arguments.Select(argument => new XElement("argument",
-                new XAttribute("kind", argument.Kind), argument.Value)))));
+                new XAttribute("kind", argument.Kind),
+                argument.Property == null ? null : new XAttribute("property", argument.Property), argument.Value)))));
         var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(data.ToString(SaveOptions.DisableFormatting)));
         var code = new StringBuilder().AppendLine(Header).Append(DataPrefix).AppendLine(encoded);
         var namespaceName = NamespaceName(control);
@@ -212,14 +213,20 @@ internal sealed class SavedBinding
 
 internal sealed class SavedArgument
 {
-    public SavedArgument(string kind, string value)
+    public const string ComponentPropertyKind = "Component property";
+
+    public SavedArgument(string kind, string value, string property = null)
     {
         Kind = kind;
         Value = value;
+        Property = property;
     }
 
     public string Kind { get; }
     public string Value { get; }
+    public string Property { get; }
+
+    private string ComponentExpression => Value.Length == 0 ? "this" : "this.@" + Value;
 
     public string Expression
     {
@@ -228,7 +235,9 @@ internal sealed class SavedArgument
             switch (Kind)
             {
                 case "Event argument": return "arg" + int.Parse(Value, System.Globalization.CultureInfo.InvariantCulture);
-                case "Component": return Value.Length == 0 ? "this" : "this.@" + Value;
+                case "Component": return ComponentExpression;
+                case ComponentPropertyKind when !string.IsNullOrEmpty(Property):
+                    return ComponentExpression + ".@" + Property;
                 case "Text": return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(Value, quote: true);
                 case "Integer": return int.Parse(Value, System.Globalization.CultureInfo.InvariantCulture)
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
