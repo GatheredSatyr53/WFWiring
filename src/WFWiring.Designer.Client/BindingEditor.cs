@@ -148,6 +148,9 @@ internal sealed class BindingEditor : Form
             }
         }
 
+        // Keep surplus height below the arguments so their labels stay aligned with the editors.
+        parameters.RowCount++;
+        parameters.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         parameters.ResumeLayout();
     }
 
