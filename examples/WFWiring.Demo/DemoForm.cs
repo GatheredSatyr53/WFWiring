@@ -19,5 +19,10 @@ namespace WFWiring.Demo
         {
             result.Text = "Ready";
         }
+
+        private void FieldTextChanged(string newText)
+        {
+            result.Text = "TextChanged (" + newText + ")";
+        }
     }
 }
