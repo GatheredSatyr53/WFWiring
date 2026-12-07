@@ -5,10 +5,13 @@ using System.Linq;
 using System.Text;
 using System.Xml.Linq;
 using EnvDTE;
+using ProjectItem = EnvDTE.ProjectItem;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.ComponentModelHost;
+using Microsoft.VisualStudio.LanguageServices;
 
 namespace WFWiring.Designer.Client;
 
@@ -20,12 +23,16 @@ internal sealed class BindingFiles
     private readonly ProjectItems projectItems;
     private readonly string path;
     private readonly ClassDeclarationSyntax control;
+    private readonly CSharpCompilation compilation;
+    public ArgumentTypes Types { get; }
 
-    private BindingFiles(DTE dte, ProjectItem item, string sourcePath, ClassDeclarationSyntax control)
+    private BindingFiles(DTE dte, ProjectItem item, string sourcePath, ClassDeclarationSyntax control, SemanticModel model)
     {
         ThreadHelper.ThrowIfNotOnUIThread();
         this.dte = dte;
         this.control = control;
+        compilation = (CSharpCompilation)model.Compilation;
+        Types = new ArgumentTypes(model, control);
         projectItems = item.ContainingProject.ProjectItems;
         path = Path.Combine(Path.GetDirectoryName(sourcePath), control.Identifier.ValueText + ".EventBindings.cs");
     }
@@ -57,11 +64,22 @@ internal sealed class BindingFiles
         if (item == null || !File.Exists(file) || !file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The C# source file for the active designer could not be found.");
 
-        var textDocument = item.Document?.Object("TextDocument") as TextDocument;
-        var source = textDocument == null
-            ? File.ReadAllText(file)
-            : textDocument.StartPoint.CreateEditPoint().GetText(textDocument.EndPoint);
-        var control = CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes()
+        var services = Package.GetGlobalService(typeof(SComponentModel)) as IComponentModel;
+        var workspace = services?.GetService<VisualStudioWorkspace>();
+        var solution = workspace?.CurrentSolution;
+        var projectName = item.ContainingProject.Name;
+        var documents = solution?.GetDocumentIdsWithFilePath(file)
+            .Select(id => solution.GetDocument(id)).ToArray();
+        var document = documents?.FirstOrDefault(candidate => candidate.Project.Name == projectName)
+            ?? documents?.SingleOrDefault();
+        if (document == null)
+            throw new InvalidOperationException("The form's C# document is unavailable in Visual Studio.");
+
+        var model = ThreadHelper.JoinableTaskFactory.Run(() => document.GetSemanticModelAsync());
+        if (model == null)
+            throw new InvalidOperationException("The form's C# compilation is unavailable.");
+
+        var control = model.SyntaxTree.GetRoot().DescendantNodes()
             .OfType<ClassDeclarationSyntax>()
             .FirstOrDefault(candidate => !candidate.Ancestors().OfType<TypeDeclarationSyntax>().Any() &&
                 candidate.TypeParameterList == null && candidate.Modifiers.Any(SyntaxKind.PartialKeyword) &&
@@ -70,7 +88,7 @@ internal sealed class BindingFiles
         if (control == null)
             throw new InvalidOperationException($"Could not find partial class {className} in {Path.GetFileName(file)}.");
 
-        return new BindingFiles(dte, item, file, control);
+        return new BindingFiles(dte, item, file, control, model);
     }
 
     public List<SavedBinding> Read()
@@ -88,8 +106,7 @@ internal sealed class BindingFiles
             (string)binding.Attribute("method"), (string)binding.Attribute("signature"),
             (string)binding.Attribute("delegate"), (int)binding.Attribute("arity"),
             (bool?)binding.Attribute("static") ?? false,
-            binding.Elements("argument").Select(argument =>
-                new SavedArgument((string)argument.Attribute("kind"), argument.Value, (string)argument.Attribute("property"))).ToArray())).ToList();
+            binding.Elements("argument").Select(SavedArgument.FromXml).ToArray())).ToList();
     }
 
     public void Save(IReadOnlyList<SavedBinding> bindings)
@@ -101,6 +118,14 @@ internal sealed class BindingFiles
             throw new InvalidOperationException($"Close {Path.GetFileName(path)} in Visual Studio before saving bindings.");
 
         var code = Generate(control, bindings);
+        var newTree = CSharpSyntaxTree.ParseText(code, (CSharpParseOptions)control.SyntaxTree.Options, path);
+        var previous = compilation.SyntaxTrees.FirstOrDefault(tree =>
+            string.Equals(tree.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        var updated = previous == null ? compilation.AddSyntaxTrees(newTree) : compilation.ReplaceSyntaxTree(previous, newTree);
+        var error = updated.GetSemanticModel(newTree).GetDiagnostics()
+            .FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        if (error != null)
+            throw new InvalidOperationException(error.GetMessage());
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var existed = File.Exists(path);
         try
@@ -127,9 +152,7 @@ internal sealed class BindingFiles
             new XAttribute("method", binding.Method), new XAttribute("signature", binding.Signature),
             new XAttribute("delegate", binding.DelegateType), new XAttribute("arity", binding.Arity),
             new XAttribute("static", binding.IsStatic),
-            binding.Arguments.Select(argument => new XElement("argument",
-                new XAttribute("kind", argument.Kind),
-                argument.Property == null ? null : new XAttribute("property", argument.Property), argument.Value)))));
+            binding.Arguments.Select(argument => argument.ToXml()))));
         var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(data.ToString(SaveOptions.DisableFormatting)));
         var code = new StringBuilder().AppendLine(Header).Append(DataPrefix).AppendLine(encoded);
         var namespaceName = NamespaceName(control);
@@ -215,16 +238,36 @@ internal sealed class SavedArgument
 {
     public const string ComponentPropertyKind = "Component property";
 
-    public SavedArgument(string kind, string value, string property = null)
+    public const string ConstructorKind = "Constructor";
+
+    public SavedArgument(string kind, string value, string property = null, SavedArgument[] arguments = null, string castType = null)
     {
         Kind = kind;
         Value = value;
         Property = property;
+        Arguments = arguments ?? [];
+        CastType = castType;
     }
 
     public string Kind { get; }
     public string Value { get; }
     public string Property { get; }
+    public SavedArgument[] Arguments { get; }
+    public string CastType { get; }
+
+    public XElement ToXml() => new("argument", new XAttribute("kind", Kind),
+        Property == null ? null : new XAttribute("property", Property),
+        CastType == null ? null : new XAttribute("cast", CastType),
+        Kind == ConstructorKind ? new XAttribute("type", Value) : null,
+        Kind == ConstructorKind ? Arguments.Select(argument => argument.ToXml()) : (object)Value);
+
+    public static SavedArgument FromXml(XElement element)
+    {
+        var kind = (string)element.Attribute("kind");
+        return new SavedArgument(kind, kind == ConstructorKind ? (string)element.Attribute("type") : element.Value,
+            (string)element.Attribute("property"), element.Elements("argument").Select(FromXml).ToArray(),
+            (string)element.Attribute("cast"));
+    }
 
     private string ComponentExpression => Value.Length == 0 ? "this" : "this.@" + Value;
 
@@ -238,6 +281,9 @@ internal sealed class SavedArgument
                 case "Component": return ComponentExpression;
                 case ComponentPropertyKind when !string.IsNullOrEmpty(Property):
                     return ComponentExpression + ".@" + Property;
+                case ConstructorKind:
+                    return $"new {Value}({string.Join(", ", Arguments.Select(argument =>
+                        $"({argument.CastType})({argument.Expression})"))})";
                 case "Text": return Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(Value, quote: true);
                 case "Integer": return int.Parse(Value, System.Globalization.CultureInfo.InvariantCulture)
                     .ToString(System.Globalization.CultureInfo.InvariantCulture);
