@@ -3,7 +3,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <PackageId>WFWiring.WinForms</PackageId>
-    <Version>0.1.8</Version>
+    <Version>0.1.9</Version>
     <Description>Visual event bindings for the .NET 8 Windows Forms designer.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <PackageOutputPath>../../artifacts</PackageOutputPath>

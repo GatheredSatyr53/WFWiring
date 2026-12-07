@@ -8,8 +8,8 @@ namespace WFWiring.Designer.Client
         private TableLayoutPanel layout;
         private TableLayoutPanel bindingListLayout;
         private TableLayoutPanel fields;
-        private TableLayoutPanel parameters;
-        private Panel argumentViewport;
+        private TreeView parameters;
+        private SplitContainer argumentViewport;
         private FlowLayoutPanel listActions;
         private FlowLayoutPanel actions;
         private Label sourceLabel;
@@ -41,8 +41,8 @@ namespace WFWiring.Designer.Client
             this.methodLabel = new System.Windows.Forms.Label();
             this.method = new System.Windows.Forms.ComboBox();
             this.parametersLabel = new System.Windows.Forms.Label();
-            this.argumentViewport = new System.Windows.Forms.Panel();
-            this.parameters = new System.Windows.Forms.TableLayoutPanel();
+            this.argumentViewport = new System.Windows.Forms.SplitContainer();
+            this.parameters = new System.Windows.Forms.TreeView();
             this.actions = new System.Windows.Forms.FlowLayoutPanel();
             this.cancelButton = new System.Windows.Forms.Button();
             this.applyButton = new System.Windows.Forms.Button();
@@ -50,6 +50,8 @@ namespace WFWiring.Designer.Client
             this.bindingListLayout.SuspendLayout();
             this.listActions.SuspendLayout();
             this.fields.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.argumentViewport)).BeginInit();
+            this.argumentViewport.Panel1.SuspendLayout();
             this.argumentViewport.SuspendLayout();
             this.actions.SuspendLayout();
             this.SuspendLayout();
@@ -222,27 +224,24 @@ namespace WFWiring.Designer.Client
             // 
             // argumentViewport
             // 
-            this.argumentViewport.AutoScroll = true;
             this.fields.SetColumnSpan(this.argumentViewport, 2);
-            this.argumentViewport.Controls.Add(this.parameters);
             this.argumentViewport.Dock = System.Windows.Forms.DockStyle.Fill;
             this.argumentViewport.Location = new System.Drawing.Point(15, 109);
             this.argumentViewport.Name = "argumentViewport";
+            this.argumentViewport.Orientation = System.Windows.Forms.Orientation.Horizontal;
+            this.argumentViewport.Panel1.Controls.Add(this.parameters);
+            this.argumentViewport.Panel2.AutoScroll = true;
+            this.argumentViewport.Panel2.Padding = new System.Windows.Forms.Padding(0, 6, 0, 0);
             this.argumentViewport.Size = new System.Drawing.Size(502, 313);
+            this.argumentViewport.SplitterDistance = 175;
             this.argumentViewport.TabIndex = 7;
-            // 
+            //
             // parameters
-            // 
-            this.parameters.AutoSize = true;
-            this.parameters.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.parameters.ColumnCount = 3;
-            this.parameters.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 34F));
-            this.parameters.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 30F));
-            this.parameters.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 36F));
-            this.parameters.Dock = System.Windows.Forms.DockStyle.Top;
-            this.parameters.Location = new System.Drawing.Point(0, 0);
+            //
+            this.parameters.AccessibleName = "Method arguments";
+            this.parameters.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.parameters.HideSelection = false;
             this.parameters.Name = "parameters";
-            this.parameters.Size = new System.Drawing.Size(502, 0);
             this.parameters.TabIndex = 0;
             // 
             // actions
@@ -299,8 +298,9 @@ namespace WFWiring.Designer.Client
             this.listActions.PerformLayout();
             this.fields.ResumeLayout(false);
             this.fields.PerformLayout();
+            this.argumentViewport.Panel1.ResumeLayout(false);
+            ((System.ComponentModel.ISupportInitialize)(this.argumentViewport)).EndInit();
             this.argumentViewport.ResumeLayout(false);
-            this.argumentViewport.PerformLayout();
             this.actions.ResumeLayout(false);
             this.actions.PerformLayout();
             this.ResumeLayout(false);

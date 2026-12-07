@@ -46,6 +46,8 @@ internal sealed partial class BindingEditor : Form
             if (existing.SelectedItem is SavedBinding binding)
                 SelectBinding(binding);
         };
+        parameters.AfterSelect += (_, _) => ShowArgumentSettings();
+        Disposed += (_, _) => DisposeArgumentEditors();
         RefreshBindings(-1);
         NewBinding();
     }
@@ -70,12 +72,10 @@ internal sealed partial class BindingEditor : Form
 
     private void LoadParameters(SavedBinding binding = null)
     {
-        parameters.SuspendLayout();
-        while (parameters.Controls.Count > 0)
-            parameters.Controls[0].Dispose();
-        parameters.RowStyles.Clear();
-        parameters.RowCount = 0;
-        argumentEditors.Clear();
+        parameters.BeginUpdate();
+        parameters.Nodes.Clear();
+        argumentViewport.Panel2.Controls.Clear();
+        DisposeArgumentEditors();
 
         if (method.SelectedItem is Choice<MethodDeclarationSyntax> selected &&
             eventPicker.SelectedItem is Choice<XElement> descriptor &&
@@ -85,22 +85,32 @@ internal sealed partial class BindingEditor : Form
             foreach (var parameter in selected.Value.ParameterList.Parameters)
             {
                 var index = argumentEditors.Count;
-                var editor = new ArgumentEditor(files.Types, files.Types.Parameter(parameter), eventArguments, components,
+                var editor = new ArgumentEditor(parameter.Type + " " + parameter.Identifier.Text, files.Types, files.Types.Parameter(parameter), eventArguments, components,
                     sourceComponent.Key, descriptor.Key, index, parameter.Default != null,
                     binding?.Arguments.ElementAtOrDefault(index), allowConstructors: true);
                 argumentEditors.Add(editor);
-                parameters.RowCount++;
-                parameters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                var label = Caption(parameter.Type + " " + parameter.Identifier.Text);
-                label.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-                label.Margin = new Padding(3, 6, 3, 3);
-                parameters.Controls.Add(label, 0, index);
-                parameters.Controls.Add(editor.Kind, 1, index);
-                parameters.Controls.Add(editor.Value, 2, index);
+                parameters.Nodes.Add(editor.Node);
             }
         }
 
-        parameters.ResumeLayout();
+        parameters.EndUpdate();
+        parameters.SelectedNode = parameters.Nodes.Count == 0 ? null : parameters.Nodes[0];
+        ShowArgumentSettings();
+    }
+
+    private void DisposeArgumentEditors()
+    {
+        foreach (var editor in argumentEditors)
+            editor.Dispose();
+        argumentEditors.Clear();
+    }
+
+    private void ShowArgumentSettings()
+    {
+        var panel = argumentViewport.Panel2;
+        panel.Controls.Clear();
+        if (parameters.SelectedNode?.Tag is ArgumentEditor editor)
+            panel.Controls.Add(editor.Settings);
     }
 
     private void SelectBinding(SavedBinding binding)
@@ -202,7 +212,6 @@ internal sealed partial class BindingEditor : Form
         item.Identifier.ValueText + "(" + string.Join(",", item.ParameterList.Parameters.Select(parameter => parameter.Type.ToString())) + ")";
 
     private static ComboBox Picker() => new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
-    private static Label Caption(string text) => new Label { Text = text, AutoSize = true, Anchor = AnchorStyles.Left };
     private static void Select<T>(ComboBox box, string key) =>
         box.SelectedItem = box.Items.OfType<Choice<T>>().FirstOrDefault(choice => choice.Key == key);
 
@@ -221,7 +230,7 @@ internal sealed partial class BindingEditor : Form
         public override string ToString() => Caption;
     }
 
-    private sealed class ArgumentEditor
+    private sealed class ArgumentEditor : IDisposable
     {
         private readonly ComboBox options = Picker();
         private readonly ComboBox propertyObject = Picker();
@@ -233,11 +242,6 @@ internal sealed partial class BindingEditor : Form
         };
         private readonly TextBox literal = new() { Dock = DockStyle.Top };
         private readonly ComboBox constructors = Picker();
-        private readonly TableLayoutPanel constructorFields = new()
-        {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-            ColumnCount = 1
-        };
         private readonly List<ArgumentEditor> constructorArguments = [];
         private readonly ITypeSymbol target;
 
@@ -245,7 +249,7 @@ internal sealed partial class BindingEditor : Form
             string.Join(", ", constructor.Parameters.Select(parameter =>
                 parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
 
-        public ArgumentEditor(ArgumentTypes types, ITypeSymbol target, XElement[] eventArguments,
+        public ArgumentEditor(string caption, ArgumentTypes types, ITypeSymbol target, XElement[] eventArguments,
             Choice<XElement>[] components, string source, string eventName, int index, bool optional, SavedArgument saved,
             bool allowConstructors)
         {
@@ -260,14 +264,26 @@ internal sealed partial class BindingEditor : Form
                 .Select(item => (string)item.Attribute("name"))
                 .Where(name => types.Accepts(target, types.Property(component.Key, name)))];
 
-            Kind = Picker();
-            Value = new Panel
+            Node = new TreeNode(caption) { Tag = this };
+            var kind = Picker();
+            kind.AccessibleName = "Value source";
+            var valuePanel = new Panel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top
+            };
+            Settings = new TableLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-                MinimumSize = new System.Drawing.Size(0, options.PreferredHeight + 2)
+                ColumnCount = 1, RowCount = 2, Margin = Padding.Empty
             };
-            Value.Controls.Add(options);
-            Value.Controls.Add(literal);
+            Settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            Settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Settings.Controls.Add(kind, 0, 0);
+            Settings.Controls.Add(valuePanel, 0, 1);
+            Kind = kind;
+            valuePanel.Controls.Add(options);
+            valuePanel.Controls.Add(literal);
             propertyFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             propertyFields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             propertyFields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -286,7 +302,7 @@ internal sealed partial class BindingEditor : Form
                     property.Items.AddRange(Properties(selected));
                 }
             };
-            Value.Controls.Add(propertyFields);
+            valuePanel.Controls.Add(propertyFields);
             if (matchingArguments.Length > 0)
                 Kind.Items.Add("Event argument");
             if (matchingComponents.Length > 0)
@@ -304,9 +320,8 @@ internal sealed partial class BindingEditor : Form
             if (propertyObject.Items.Count > 0)
                 Kind.Items.Add(SavedArgument.ComponentPropertyKind);
 
-            constructorFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            constructorFields.Controls.Add(constructors);
-            Value.Controls.Add(constructorFields);
+            constructors.AccessibleName = "Constructor";
+            valuePanel.Controls.Add(constructors);
             if (allowConstructors)
             {
                 constructors.Items.AddRange([.. types.Constructors(target).Select(constructor =>
@@ -317,38 +332,59 @@ internal sealed partial class BindingEditor : Form
                     Kind.Items.Add(SavedArgument.ConstructorKind);
             }
 
+            void UpdateNode()
+            {
+                var selection = (string)Kind.SelectedItem;
+                var summary = selection switch
+                {
+                    SavedArgument.ConstructorKind => constructors.SelectedItem?.ToString(),
+                    SavedArgument.ComponentPropertyKind => property.SelectedItem == null
+                        ? null : $"{propertyObject.SelectedItem}.{property.SelectedItem}",
+                    "Event argument" or "Component" => options.SelectedItem?.ToString(),
+                    "Text" or "Integer" => literal.Text,
+                    _ => selection
+                };
+                Node.Text = caption + " = " + (string.IsNullOrEmpty(summary) ? "(choose a value)" : summary);
+            }
+
+            void AttachConstructorArguments()
+            {
+                if ((string)Kind.SelectedItem == SavedArgument.ConstructorKind)
+                {
+                    if (Node.Nodes.Count == 0)
+                        Node.Nodes.AddRange([.. constructorArguments.Select(argument => argument.Node)]);
+                    Node.Expand();
+                }
+                else
+                {
+                    Node.Nodes.Clear();
+                }
+            }
+
             void LoadConstructor(SavedArgument stored)
             {
-                constructorFields.SuspendLayout();
-                while (constructorFields.Controls.Count > 1)
-                    constructorFields.Controls[1].Dispose();
-
-                constructorFields.RowCount = 1;
+                Node.Nodes.Clear();
+                foreach (var argument in constructorArguments)
+                    argument.Dispose();
                 constructorArguments.Clear();
                 if (constructors.SelectedItem is Choice<IMethodSymbol> selected)
                 {
                     foreach (var parameter in selected.Value.Parameters)
                     {
-                        var child = new ArgumentEditor(types, parameter.Type, eventArguments, components, source,
-                            eventName, parameter.Ordinal, false, stored?.Arguments.ElementAtOrDefault(parameter.Ordinal),
-                            allowConstructors: false);
+                        var child = new ArgumentEditor(parameter.Type.ToDisplayString() + " " + parameter.Name,
+                            types, parameter.Type, eventArguments, components, source, eventName, parameter.Ordinal,
+                            false, stored?.Arguments.ElementAtOrDefault(parameter.Ordinal), allowConstructors: false);
                         constructorArguments.Add(child);
-                        var row = new TableLayoutPanel
-                        {
-                            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-                            ColumnCount = 1, RowCount = 3
-                        };
-                        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-                        row.Controls.Add(Caption(parameter.Name), 0, 0);
-                        row.Controls.Add(child.Kind, 0, 1);
-                        row.Controls.Add(child.Value, 0, 2);
-                        constructorFields.Controls.Add(row, 0, constructorFields.RowCount++);
                     }
                 }
 
-                constructorFields.ResumeLayout();
+                AttachConstructorArguments();
+                UpdateNode();
             }
 
+            options.SelectedIndexChanged += (_, _) => UpdateNode();
+            property.SelectedIndexChanged += (_, _) => UpdateNode();
+            literal.TextChanged += (_, _) => UpdateNode();
             constructors.SelectedIndexChanged += (_, _) => LoadConstructor(null);
             if (optional)
                 Kind.Items.Add("Omit");
@@ -356,24 +392,26 @@ internal sealed partial class BindingEditor : Form
             Kind.SelectedIndexChanged += (_, _) =>
             {
                 options.Items.Clear();
-                var kind = (string)Kind.SelectedItem;
-                options.Visible = kind == "Event argument" || kind == "Component";
-                literal.Visible = kind == "Text" || kind == "Integer";
-                var useProperty = kind == SavedArgument.ComponentPropertyKind;
+                var selection = (string)Kind.SelectedItem;
+                options.Visible = selection == "Event argument" || selection == "Component";
+                literal.Visible = selection == "Text" || selection == "Integer";
+                var useProperty = selection == SavedArgument.ComponentPropertyKind;
                 propertyFields.Visible = useProperty;
-                constructorFields.Visible = kind == SavedArgument.ConstructorKind;
-                if (kind == "Event argument")
+                constructors.Visible = selection == SavedArgument.ConstructorKind;
+                if (selection == "Event argument")
                 {
                     options.Items.AddRange([.. matchingArguments.Select(item =>
                         new Choice<string>((string)item.Argument.Attribute("name") + " (" +
                             (string)item.Argument.Attribute("type") + ")", "", item.Position.ToString()))]);
                     options.SelectedIndex = Math.Min(index, options.Items.Count - 1);
                 }
-                else if (kind == "Component")
+                else if (selection == "Component")
                 {
                     options.Items.AddRange(matchingComponents);
                     options.SelectedIndex = 0;
                 }
+                AttachConstructorArguments();
+                UpdateNode();
             };
 
             Kind.SelectedItem = saved?.Kind ?? (optional ? "Omit" : matchingArguments.Length > 0 ? "Event argument" : "Default");
@@ -393,10 +431,19 @@ internal sealed partial class BindingEditor : Form
             }
             else if (saved != null)
                 literal.Text = saved.Value;
+            UpdateNode();
         }
 
-        public ComboBox Kind { get; }
-        public Panel Value { get; }
+        private ComboBox Kind { get; }
+        public TreeNode Node { get; }
+        public TableLayoutPanel Settings { get; }
+
+        public void Dispose()
+        {
+            foreach (var argument in constructorArguments)
+                argument.Dispose();
+            Settings.Dispose();
+        }
 
         public SavedArgument Read(bool constructorParameter = false)
         {
