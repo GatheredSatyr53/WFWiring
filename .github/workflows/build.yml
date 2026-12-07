@@ -1,0 +1,43 @@
+name: Build and package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build designer client and server
+        run: |
+          dotnet build src/WFWiring.Designer.Client -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build src/WFWiring.Designer.Server -c Release
+
+      - name: Pack the local NuGet dependency
+        run: dotnet pack src/WFWiring.Package -c Release
+
+      - name: Build the solution against the package
+        run: dotnet build WFWiring.sln -c Release
+
+      - name: Run the smoke test
+        run: dotnet run --project tests/WFWiring.SmokeTest -c Release --no-build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WFWiring.WinForms
+          path: artifacts/*.nupkg
+          if-no-files-found: error

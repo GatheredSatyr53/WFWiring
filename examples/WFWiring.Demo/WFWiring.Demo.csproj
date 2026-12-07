@@ -8,6 +8,6 @@
     <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(DesignerPackageDirectory)</RestoreAdditionalProjectSources>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="WFWiring.WinForms" Version="0.1.3" />
+    <PackageReference Include="WFWiring.WinForms" Version="0.1.4" />
   </ItemGroup>
 </Project>

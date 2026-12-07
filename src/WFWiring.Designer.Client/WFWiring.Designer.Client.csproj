@@ -6,6 +6,12 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Update="BindingEditor.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="BindingEditor.Designer.cs">
+      <DependentUpon>BindingEditor.cs</DependentUpon>
+    </Compile>
     <Reference Include="System.Design" />
     <ProjectReference Include="../WFWiring.Designer.Protocol/WFWiring.Designer.Protocol.csproj" />
     <PackageReference Include="Microsoft.WinForms.Designer.SDK" Version="1.13.0-preview.2.24575.3" PrivateAssets="all" />

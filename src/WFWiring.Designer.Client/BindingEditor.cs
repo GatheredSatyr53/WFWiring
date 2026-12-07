@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using System.Xml.Linq;
@@ -10,23 +9,19 @@ using Microsoft.VisualStudio.Shell;
 
 namespace WFWiring.Designer.Client;
 
-internal sealed class BindingEditor : Form
+internal sealed partial class BindingEditor : Form
 {
     private readonly BindingFiles files;
     private readonly List<SavedBinding> bindings;
     private readonly Choice<XElement>[] components;
-    private readonly ListBox existing = new ListBox { Dock = DockStyle.Fill };
-    private readonly ComboBox source = Picker();
-    private readonly ComboBox eventPicker = Picker();
-    private readonly ComboBox method = Picker();
-    private readonly TableLayoutPanel parameters = new TableLayoutPanel
-    {
-        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-        ColumnCount = 3, GrowStyle = TableLayoutPanelGrowStyle.AddRows
-    };
     private readonly List<ArgumentEditor> argumentEditors = new List<ArgumentEditor>();
 
-    public BindingEditor(BindingFiles files, XElement catalog)
+    public BindingEditor()
+    {
+        InitializeComponent();
+    }
+
+    public BindingEditor(BindingFiles files, XElement catalog) : this()
     {
         this.files = files;
         bindings = files.Read();
@@ -36,60 +31,14 @@ internal sealed class BindingEditor : Form
             return new Choice<XElement>(name.Length == 0 ? "This control" : name, item, name);
         }).ToArray();
 
-        Text = "Event Bindings";
-        ClientSize = new Size(800, 490);
-        MinimumSize = new Size(720, 440);
-        StartPosition = FormStartPosition.CenterParent;
-        ShowInTaskbar = false;
-
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 2 };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        Controls.Add(layout);
-
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        left.Controls.Add(existing, 0, 0);
-        left.Controls.Add(Buttons(Button("New", (_, _) => NewBinding()), Button("Remove", (_, _) => Remove())), 0, 1);
-        layout.Controls.Add(left, 0, 0);
-
-        var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(12, 0, 0, 0) };
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var index = 0; index < 4; index++)
-            fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        AddField(fields, 0, "Source", source);
-        AddField(fields, 1, "Event", eventPicker);
-        AddField(fields, 2, "Method", method);
-        fields.Controls.Add(Caption("Method arguments"), 0, 3);
-        var argumentViewport = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
-        argumentViewport.Controls.Add(parameters);
-        fields.Controls.Add(argumentViewport, 0, 4);
-        fields.SetColumnSpan(argumentViewport, 2);
-        parameters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
-        parameters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        parameters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
-        var apply = Buttons(Button("Add or update", (_, _) => Apply()));
-        fields.Controls.Add(apply, 0, 5);
-        fields.SetColumnSpan(apply, 2);
-        layout.Controls.Add(fields, 1, 0);
-
-        var save = Button("Save and close", (_, _) =>
+        newButton.Click += (_, _) => NewBinding();
+        removeButton.Click += (_, _) => Remove();
+        applyButton.Click += (_, _) => Apply();
+        saveButton.Click += (_, _) =>
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             Save();
-        });
-        var cancel = new Button { AutoSize = true, Text = "Cancel", DialogResult = DialogResult.Cancel };
-        var actions = Buttons(cancel, save);
-        actions.FlowDirection = FlowDirection.RightToLeft;
-        layout.Controls.Add(actions, 0, 1);
-        layout.SetColumnSpan(actions, 2);
-        CancelButton = cancel;
+        };
 
         source.Items.AddRange(components);
         method.Items.AddRange(files.Methods.Select(item => new Choice<MethodDeclarationSyntax>(
@@ -257,26 +206,6 @@ internal sealed class BindingEditor : Form
 
     private static ComboBox Picker() => new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
     private static Label Caption(string text) => new Label { Text = text, AutoSize = true, Anchor = AnchorStyles.Left };
-    private static Button Button(string text, EventHandler click)
-    {
-        var button = new Button { Text = text, AutoSize = true };
-        button.Click += click;
-        return button;
-    }
-
-    private static FlowLayoutPanel Buttons(params Button[] buttons)
-    {
-        var panel = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
-        panel.Controls.AddRange(buttons);
-        return panel;
-    }
-
-    private static void AddField(TableLayoutPanel panel, int row, string label, Control field)
-    {
-        panel.Controls.Add(Caption(label), 0, row);
-        panel.Controls.Add(field, 1, row);
-    }
-
     private static void Select<T>(ComboBox box, string key) =>
         box.SelectedItem = box.Items.OfType<Choice<T>>().FirstOrDefault(choice => choice.Key == key);
 
