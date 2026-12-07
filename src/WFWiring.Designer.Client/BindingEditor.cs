@@ -33,12 +33,6 @@ internal sealed partial class BindingEditor : Form
 
         newButton.Click += (_, _) => NewBinding();
         removeButton.Click += (_, _) => Remove();
-        applyButton.Click += (_, _) => Apply();
-        saveButton.Click += (_, _) =>
-        {
-            ThreadHelper.ThrowIfNotOnUIThread();
-            Save();
-        };
 
         source.Items.AddRange(components);
         method.Items.AddRange(files.Methods.Select(item => new Choice<MethodDeclarationSyntax>(

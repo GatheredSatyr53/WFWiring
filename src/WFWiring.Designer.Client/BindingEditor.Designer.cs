@@ -22,7 +22,7 @@ namespace WFWiring.Designer.Client
         private ComboBox method;
         private Button newButton;
         private Button removeButton;
-        private Button saveButton;
+        private Button applyButton;
         private Button cancelButton;
 
         private void InitializeComponent()
@@ -45,7 +45,7 @@ namespace WFWiring.Designer.Client
             this.parameters = new System.Windows.Forms.TableLayoutPanel();
             this.actions = new System.Windows.Forms.FlowLayoutPanel();
             this.cancelButton = new System.Windows.Forms.Button();
-            this.saveButton = new System.Windows.Forms.Button();
+            this.applyButton = new System.Windows.Forms.Button();
             this.layout.SuspendLayout();
             this.bindingListLayout.SuspendLayout();
             this.listActions.SuspendLayout();
@@ -250,7 +250,7 @@ namespace WFWiring.Designer.Client
             this.actions.AutoSize = true;
             this.layout.SetColumnSpan(this.actions, 2);
             this.actions.Controls.Add(this.cancelButton);
-            this.actions.Controls.Add(this.saveButton);
+            this.actions.Controls.Add(this.applyButton);
             this.actions.Dock = System.Windows.Forms.DockStyle.Fill;
             this.actions.FlowDirection = System.Windows.Forms.FlowDirection.RightToLeft;
             this.actions.Location = new System.Drawing.Point(15, 446);
@@ -269,14 +269,15 @@ namespace WFWiring.Designer.Client
             this.cancelButton.TabIndex = 0;
             this.cancelButton.Text = "Cancel";
             // 
-            // saveButton
+            // applyButton
             // 
-            this.saveButton.AutoSize = true;
-            this.saveButton.Location = new System.Drawing.Point(595, 3);
-            this.saveButton.Name = "saveButton";
-            this.saveButton.Size = new System.Drawing.Size(91, 23);
-            this.saveButton.TabIndex = 1;
-            this.saveButton.Text = "Apply";
+            this.applyButton.AutoSize = true;
+            this.applyButton.Location = new System.Drawing.Point(595, 3);
+            this.applyButton.Name = "applyButton";
+            this.applyButton.Size = new System.Drawing.Size(91, 23);
+            this.applyButton.TabIndex = 1;
+            this.applyButton.Text = "Apply";
+            this.applyButton.Click += new System.EventHandler(this.applyButton_Click);
             // 
             // BindingEditor
             // 
