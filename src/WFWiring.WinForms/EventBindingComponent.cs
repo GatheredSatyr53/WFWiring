@@ -25,6 +25,7 @@ public sealed class EventBindingComponent : Component, ISupportInitialize
 
     [Category("WFWiring")]
     [Description("Choose the events and methods to connect.")]
+    [Editor("WFWiring.BindingEditor", typeof(UITypeEditor))]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public EventBindingSettings Bindings { get; set; } = new();
 

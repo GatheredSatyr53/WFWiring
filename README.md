@@ -7,15 +7,18 @@
 На Windows установите Visual Studio 2022 17.14 с разработкой классических приложений .NET и .NET 8 SDK. Из корня репозитория соберите локальный пакет:
 
 ```powershell
-dotnet build WFWiring.sln -c Release
-dotnet pack src/WFWiring.Package -c Release --no-build
+dotnet build src/WFWiring.Designer.Client -c Release
+dotnet build src/WFWiring.Designer.Server -c Release
+dotnet pack src/WFWiring.Package -c Release
 ```
 
-Затем откройте `WFWiring.sln`, соберите `WFWiring.Demo` и откройте `DemoForm.cs` в дизайнере. После создания пакета демо автоматически подхватит его из `artifacts` при восстановлении NuGet.
+Затем откройте `WFWiring.sln`, соберите `WFWiring.Demo` и откройте `DemoForm.cs` в дизайнере. При восстановлении NuGet демо возьмёт пакет из `artifacts`. Если решение уже открыто, закройте Visual Studio перед обновлением пакета и снова откройте решение после сборки.
 
 1. Выберите `eventBindings` в нижней области дизайнера.
 2. В окне **Properties** откройте свойство **Bindings** кнопкой **…**.
 3. В примере **Run** вызывает `Report` со строкой и аргументом `e`, а **Clear** вызывает `ClearResult` без аргументов. Измените привязку, нажмите **Save and close**, сохраните форму и запустите демо.
+
+Если справа от **Bindings** нет кнопки **…**, проверьте, что проект использует пакет `WFWiring.WinForms` версии 0.1.1. При прямой ссылке на `WFWiring.WinForms.csproj` Visual Studio получает только библиотеку приложения. Уберите эту ссылку и установите пакет, чтобы дизайнер обнаружил редактор.
 
 ## Добавить в свой проект
 
