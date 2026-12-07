@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DesignerPackageDirectory>$(MSBuildThisFileDirectory)../../artifacts</DesignerPackageDirectory>
+    <UseWFWiringPackage Condition="Exists('$(DesignerPackageDirectory)/WFWiring.WinForms.0.1.0.nupkg')">true</UseWFWiringPackage>
+    <RestoreAdditionalProjectSources Condition="'$(UseWFWiringPackage)' == 'true'">$(RestoreAdditionalProjectSources);$(DesignerPackageDirectory)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UseWFWiringPackage)' != 'true'">
+    <ProjectReference Include="../../src/WFWiring.WinForms/WFWiring.WinForms.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseWFWiringPackage)' == 'true'">
+    <PackageReference Include="WFWiring.WinForms" Version="0.1.0" />
+  </ItemGroup>
+</Project>

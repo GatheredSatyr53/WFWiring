@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <PackageId>WFWiring.WinForms</PackageId>
+    <Version>0.1.0</Version>
+    <Description>Visual event bindings for the .NET 8 Windows Forms designer.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageOutputPath>../../artifacts</PackageOutputPath>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);CollectDesignerPackageFiles</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <Target Name="CollectDesignerPackageFiles">
+    <PropertyGroup>
+      <PackageLibrary>lib/net8.0-windows7.0</PackageLibrary>
+      <ClientDesigner>$(PackageLibrary)/Design/WinForms</ClientDesigner>
+      <ServerDesigner>$(ClientDesigner)/Server</ServerDesigner>
+    </PropertyGroup>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="../WFWiring.WinForms/bin/$(Configuration)/net8.0-windows/WFWiring.WinForms.dll" PackagePath="$(PackageLibrary)" />
+      <TfmSpecificPackageFile Include="../WFWiring.Designer.Client/bin/$(Configuration)/net472/WFWiring.Designer.Client.dll" PackagePath="$(ClientDesigner)" />
+      <TfmSpecificPackageFile Include="../WFWiring.Designer.Protocol/bin/$(Configuration)/net472/WFWiring.Designer.Protocol.dll" PackagePath="$(ClientDesigner)" />
+      <TfmSpecificPackageFile Include="../WFWiring.Designer.Server/bin/$(Configuration)/net8.0-windows/WFWiring.Designer.Server.dll" PackagePath="$(ServerDesigner)" />
+      <TfmSpecificPackageFile Include="../WFWiring.Designer.Protocol/bin/$(Configuration)/net8.0-windows/WFWiring.Designer.Protocol.dll" PackagePath="$(ServerDesigner)" />
+    </ItemGroup>
+  </Target>
+</Project>

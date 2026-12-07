@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WFWiring.Designer.Protocol/WFWiring.Designer.Protocol.csproj" />
+    <ProjectReference Include="../WFWiring.WinForms/WFWiring.WinForms.csproj" />
+    <PackageReference Include="Microsoft.WinForms.Designer.SDK" Version="1.13.0-preview.2.24575.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
