@@ -21,7 +21,8 @@ internal sealed class BindingEditor : Form
     private readonly ComboBox method = Picker();
     private readonly TableLayoutPanel parameters = new TableLayoutPanel
     {
-        AutoScroll = true, Dock = DockStyle.Fill, ColumnCount = 3, GrowStyle = TableLayoutPanelGrowStyle.AddRows
+        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
+        ColumnCount = 3, GrowStyle = TableLayoutPanelGrowStyle.AddRows
     };
     private readonly List<ArgumentEditor> argumentEditors = new List<ArgumentEditor>();
 
@@ -66,8 +67,10 @@ internal sealed class BindingEditor : Form
         AddField(fields, 1, "Event", eventPicker);
         AddField(fields, 2, "Method", method);
         fields.Controls.Add(Caption("Method arguments"), 0, 3);
-        fields.Controls.Add(parameters, 0, 4);
-        fields.SetColumnSpan(parameters, 2);
+        var argumentViewport = new Panel { AutoScroll = true, Dock = DockStyle.Fill };
+        argumentViewport.Controls.Add(parameters);
+        fields.Controls.Add(argumentViewport, 0, 4);
+        fields.SetColumnSpan(argumentViewport, 2);
         parameters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
         parameters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
         parameters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
@@ -142,15 +145,15 @@ internal sealed class BindingEditor : Form
                 argumentEditors.Add(editor);
                 parameters.RowCount++;
                 parameters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                parameters.Controls.Add(Caption(parameter.Type + " " + parameter.Identifier.Text), 0, index);
+                var label = Caption(parameter.Type + " " + parameter.Identifier.Text);
+                label.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                label.Margin = new Padding(3, 6, 3, 3);
+                parameters.Controls.Add(label, 0, index);
                 parameters.Controls.Add(editor.Kind, 1, index);
                 parameters.Controls.Add(editor.Value, 2, index);
             }
         }
 
-        // Keep surplus height below the arguments so their labels stay aligned with the editors.
-        parameters.RowCount++;
-        parameters.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         parameters.ResumeLayout();
     }
 
