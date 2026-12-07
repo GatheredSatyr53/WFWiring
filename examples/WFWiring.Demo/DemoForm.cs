@@ -20,6 +20,10 @@ namespace WFWiring.Demo
             result.Text = "Ready";
         }
 
+        private string ReadCurrentText() => textBox1.Text;
+
+        private Func<string> CurrentTextSupplier => ReadCurrentText;
+
         private void FieldTextChanged(string newText)
         {
             result.Text = "TextChanged (" + newText + ")";

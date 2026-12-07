@@ -235,11 +235,6 @@ internal sealed partial class BindingEditor : Form
         private readonly ComboBox options = Picker();
         private readonly ComboBox propertyObject = Picker();
         private readonly ComboBox property = Picker();
-        private readonly TableLayoutPanel propertyFields = new()
-        {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-            ColumnCount = 1, RowCount = 2, Margin = Padding.Empty
-        };
         private readonly TextBox literal = new() { Dock = DockStyle.Top };
         private readonly ComboBox constructors = Picker();
         private readonly List<ArgumentEditor> constructorArguments = [];
@@ -264,45 +259,39 @@ internal sealed partial class BindingEditor : Form
                 .Select(item => (string)item.Attribute("name"))
                 .Where(name => types.Accepts(target, types.Property(component.Key, name)))];
 
+            var supplierMembers = components.ToDictionary(component => component.Key,
+                component => types.Suppliers(component.Key, target), StringComparer.Ordinal);
+            var propertyComponents = components.Where(component => Properties(component).Length > 0).ToArray();
+            var supplierComponents = components.Where(component => supplierMembers[component.Key].Length > 0).ToArray();
+
             Node = new TreeNode(caption) { Tag = this };
-            var kind = Picker();
-            kind.AccessibleName = "Value source";
-            var valuePanel = new Panel
-            {
-                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top
-            };
+            Kind = Picker();
+            Kind.AccessibleName = "Value source";
             Settings = new TableLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-                ColumnCount = 1, RowCount = 2, Margin = Padding.Empty
+                ColumnCount = 1, RowCount = 6, Margin = Padding.Empty, Padding = new Padding(0, 0, 0, 4)
             };
             Settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            Settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            Settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            Settings.Controls.Add(kind, 0, 0);
-            Settings.Controls.Add(valuePanel, 0, 1);
-            Kind = kind;
-            valuePanel.Controls.Add(options);
-            valuePanel.Controls.Add(literal);
-            propertyFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            propertyFields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            propertyFields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            propertyObject.Margin = Padding.Empty;
-            property.Margin = new Padding(0, 3, 0, 0);
-            propertyFields.Controls.Add(propertyObject, 0, 0);
-            propertyFields.Controls.Add(property, 0, 1);
-            propertyObject.AccessibleName = "Property object";
-            property.AccessibleName = "Property name";
-            propertyObject.Items.AddRange([.. components.Where(component => Properties(component).Length > 0)]);
+            Control[] fields = [Kind, options, literal, propertyObject, property, constructors];
+            for (var row = 0; row < fields.Length; row++)
+            {
+                Settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                fields[row].Visible = row == 0;
+                Settings.Controls.Add(fields[row], 0, row);
+            }
+
+            propertyObject.AccessibleName = "Object";
+            property.AccessibleName = "Member";
             propertyObject.SelectedIndexChanged += (_, _) =>
             {
                 property.Items.Clear();
                 if (propertyObject.SelectedItem is Choice<XElement> selected)
                 {
-                    property.Items.AddRange(Properties(selected));
+                    property.Items.AddRange((string)Kind.SelectedItem == SavedArgument.SupplierKind
+                        ? supplierMembers[selected.Key] : Properties(selected));
                 }
             };
-            valuePanel.Controls.Add(propertyFields);
             if (matchingArguments.Length > 0)
                 Kind.Items.Add("Event argument");
             if (matchingComponents.Length > 0)
@@ -317,11 +306,12 @@ internal sealed partial class BindingEditor : Form
                 target is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T })
                 Kind.Items.Add("Null");
             Kind.Items.Add("Default");
-            if (propertyObject.Items.Count > 0)
+            if (propertyComponents.Length > 0)
                 Kind.Items.Add(SavedArgument.ComponentPropertyKind);
+            if (supplierComponents.Length > 0)
+                Kind.Items.Add(SavedArgument.SupplierKind);
 
             constructors.AccessibleName = "Constructor";
-            valuePanel.Controls.Add(constructors);
             if (allowConstructors)
             {
                 constructors.Items.AddRange([.. types.Constructors(target).Select(constructor =>
@@ -340,6 +330,8 @@ internal sealed partial class BindingEditor : Form
                     SavedArgument.ConstructorKind => constructors.SelectedItem?.ToString(),
                     SavedArgument.ComponentPropertyKind => property.SelectedItem == null
                         ? null : $"{propertyObject.SelectedItem}.{property.SelectedItem}",
+                    SavedArgument.SupplierKind => property.SelectedItem == null
+                        ? null : $"{propertyObject.SelectedItem}.{property.SelectedItem}()",
                     "Event argument" or "Component" => options.SelectedItem?.ToString(),
                     "Text" or "Integer" => literal.Text,
                     _ => selection
@@ -395,8 +387,16 @@ internal sealed partial class BindingEditor : Form
                 var selection = (string)Kind.SelectedItem;
                 options.Visible = selection == "Event argument" || selection == "Component";
                 literal.Visible = selection == "Text" || selection == "Integer";
-                var useProperty = selection == SavedArgument.ComponentPropertyKind;
-                propertyFields.Visible = useProperty;
+                var useMember = selection is SavedArgument.ComponentPropertyKind or SavedArgument.SupplierKind;
+                propertyObject.Visible = useMember;
+                property.Visible = useMember;
+                if (useMember)
+                {
+                    propertyObject.Items.Clear();
+                    property.Items.Clear();
+                    propertyObject.Items.AddRange(selection == SavedArgument.SupplierKind
+                        ? supplierComponents : propertyComponents);
+                }
                 constructors.Visible = selection == SavedArgument.ConstructorKind;
                 if (selection == "Event argument")
                 {
@@ -419,7 +419,7 @@ internal sealed partial class BindingEditor : Form
                 Select<string>(options, saved.Value);
             else if (saved?.Kind == "Component")
                 Select<XElement>(options, saved.Value);
-            else if (saved?.Kind == SavedArgument.ComponentPropertyKind)
+            else if (saved?.Kind is SavedArgument.ComponentPropertyKind or SavedArgument.SupplierKind)
             {
                 Select<XElement>(propertyObject, saved.Value);
                 property.SelectedItem = saved.Property;
@@ -462,16 +462,17 @@ internal sealed partial class BindingEditor : Form
             {
                 "Event argument" => (options.SelectedItem as Choice<string>)?.Key,
                 "Component" => (options.SelectedItem as Choice<XElement>)?.Key,
-                SavedArgument.ComponentPropertyKind => (propertyObject.SelectedItem as Choice<XElement>)?.Key,
+                SavedArgument.ComponentPropertyKind or SavedArgument.SupplierKind => (propertyObject.SelectedItem as Choice<XElement>)?.Key,
                 "Text" or "Integer" => literal.Text,
                 _ => "",
             };
             if (kind == null || value == null)
                 throw new InvalidOperationException("Select a value for each method parameter.");
 
-            var propertyName = kind == SavedArgument.ComponentPropertyKind ? property.SelectedItem as string : null;
-            if (kind == SavedArgument.ComponentPropertyKind && propertyName == null)
-                throw new InvalidOperationException("Select a property for the method parameter.");
+            var useMember = kind is SavedArgument.ComponentPropertyKind or SavedArgument.SupplierKind;
+            var propertyName = useMember ? property.SelectedItem as string : null;
+            if (useMember && propertyName == null)
+                throw new InvalidOperationException("Select a member for the method parameter.");
 
             var argument = new SavedArgument(kind, value, propertyName,
                 castType: constructorParameter ? target.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : null);

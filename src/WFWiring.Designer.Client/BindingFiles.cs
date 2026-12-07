@@ -239,6 +239,7 @@ internal sealed class SavedArgument
     public const string ComponentPropertyKind = "Component property";
 
     public const string ConstructorKind = "Constructor";
+    public const string SupplierKind = "Supplier";
 
     public SavedArgument(string kind, string value, string property = null, SavedArgument[] arguments = null, string castType = null)
     {
@@ -281,6 +282,8 @@ internal sealed class SavedArgument
                 case "Component": return ComponentExpression;
                 case ComponentPropertyKind when !string.IsNullOrEmpty(Property):
                     return ComponentExpression + ".@" + Property;
+                case SupplierKind when !string.IsNullOrEmpty(Property):
+                    return ComponentExpression + ".@" + Property + "()";
                 case ConstructorKind:
                     return $"new {Value}({string.Join(", ", Arguments.Select(argument =>
                         $"({argument.CastType})({argument.Expression})"))})";

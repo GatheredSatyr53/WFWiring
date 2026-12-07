@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -58,6 +59,47 @@ internal sealed class ArgumentTypes
         }
 
         return null;
+    }
+
+    public string[] Suppliers(string component, ITypeSymbol target)
+    {
+        if (Component(component) is not INamedTypeSymbol receiver)
+            return [];
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var compatible = new List<string>();
+        for (var current = receiver; current != null; current = current.BaseType)
+        {
+            foreach (var group in current.GetMembers().Where(member => member.CanBeReferencedByName)
+                         .GroupBy(member => member.Name, StringComparer.Ordinal))
+            {
+                if (!names.Add(group.Key))
+                    continue;
+
+                foreach (var member in group)
+                {
+                    if (member.IsStatic || !compilation.IsSymbolAccessibleWithin(member, control, receiver))
+                        continue;
+
+                    var invoke = member switch
+                    {
+                        IMethodSymbol { MethodKind: MethodKind.Ordinary, Arity: 0 } method => method,
+                        IFieldSymbol { Type: INamedTypeSymbol fieldType } => fieldType.DelegateInvokeMethod,
+                        IPropertySymbol { IsIndexer: false, GetMethod: { } getter, Type: INamedTypeSymbol propertyType }
+                            when compilation.IsSymbolAccessibleWithin(getter, control, receiver)
+                            => propertyType.DelegateInvokeMethod,
+                        _ => null
+                    };
+                    if (invoke is { ReturnsVoid: false, Parameters.Length: 0 } && Accepts(target, invoke.ReturnType))
+                    {
+                        compatible.Add(member.Name);
+                        break;
+                    }
+                }
+            }
+        }
+
+        return [.. compatible.OrderBy(name => name, StringComparer.Ordinal)];
     }
 
     public IMethodSymbol[] Constructors(ITypeSymbol type)
